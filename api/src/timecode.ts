@@ -93,7 +93,11 @@ export function timeOfFrame(frame: number, rate: Rate): number {
   return (frame * rate.den) / rate.num;
 }
 
-/** The frame showing at `seconds` after the first frame. */
+/**
+ * The frame showing at `seconds` after the first frame. Browsers report media time rounded to
+ * the microsecond (frame 61 at 29.97 is 2.035366 s, which is 60.99998 frames), so a thousandth
+ * of a frame of slack keeps a frame's own start time inside it.
+ */
 export function frameAtTime(seconds: number, rate: Rate): number {
-  return Math.max(0, Math.floor((seconds * rate.num) / rate.den + 1e-6));
+  return Math.max(0, Math.floor((seconds * rate.num) / rate.den + 1e-3));
 }

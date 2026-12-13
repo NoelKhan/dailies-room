@@ -1,4 +1,4 @@
-// The review proxy: a constant-frame-rate H.264 HLS (fMP4) with a keyframe every second and no
+// The review proxy: an H.264 HLS (fMP4) with a keyframe every second and no
 // B-frames, so any frame is at most one second of decode from a keyframe, plus `frames.json`,
 // the frame-index sidecar the player uses to turn media time into exact frame numbers.
 import { spawn } from 'node:child_process';
@@ -93,13 +93,16 @@ export async function probeVideo(input: string): Promise<{ rate: Rate; width: nu
 }
 
 export function proxyArgs(input: string, outDir: string, rate: Rate, maxHeight = 720): string[] {
+  // Frames keep their source timestamps; frames.json records first_pts so players can line up.
   const gop = nominal(rate);
   return [
     '-hide_banner', '-loglevel', 'error', '-nostdin', '-y',
     '-i', input,
     '-map', '0:v:0', '-map', '0:a:0?',
     '-vf', `scale=-2:'min(${maxHeight},ih)'`,
-    '-fps_mode', 'cfr', '-r', `${rate.num}/${rate.den}`,
+    // Passthrough keeps one output frame per source frame. Forcing CFR here duplicates a frame
+    // when audio starts before video, which streamlab's HLS often does.
+    '-fps_mode', 'passthrough',
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
     '-g', String(gop), '-keyint_min', String(gop), '-sc_threshold', '0', '-bf', '0',
     '-c:a', 'aac', '-b:a', '128k', '-ac', '2',

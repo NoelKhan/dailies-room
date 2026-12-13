@@ -104,6 +104,12 @@ describe('time and frame conversion', () => {
     }
   });
 
+  it('survives media times rounded to the microsecond, as browsers report them', () => {
+    expect(frameAtTime(2.035366, R2997)).toBe(61);
+    expect(frameAtTime(0.033366, R2997)).toBe(1);
+    expect(frameAtTime(41.708333, R23976)).toBe(1000);
+  });
+
   it('parses ffprobe rates and labels them', () => {
     expect(parseRate('24000/1001')).toEqual(R23976);
     expect(parseRate('25/1')).toEqual(R25);

@@ -27,6 +27,12 @@ describe('frame maths', () => {
     }
   });
 
+  it('reads microsecond-rounded browser media time as the right frame', () => {
+    const start61 = Math.round(((61 * 1001) / 30000) * 1e6) / 1e6; // 2.035367 s, as a browser reports it
+    expect(frameAtMediaTime(0.1 + start61, ntsc)).toBe(61);
+    expect(frameAtMediaTime(Math.floor(((61 * 1001) / 30000) * 1e6) / 1e6, { ...ntsc, first_pts: 0 })).toBe(61);
+  });
+
   it('labels frames with drop-frame timecode and parses them back', () => {
     expect(timecodeLabel(0, ntsc, df)).toBe('01:00:00;00');
     expect(timecodeLabel(17982, ntsc, df)).toBe('01:10:00;00');

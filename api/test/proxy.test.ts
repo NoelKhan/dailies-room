@@ -74,4 +74,20 @@ describe.skipIf(!hasFfmpeg)('buildProxy (ffmpeg)', () => {
     const sidecar = JSON.parse(await readFile(join(dir, 'proxy', 'frames.json'), 'utf8')) as FrameIndex;
     expect(sidecar.frame_count).toBe(75);
   });
+
+  it('adds no frame when audio starts before video (as in streamlab HLS)', async () => {
+    const src = join(dir, 'offset.mp4');
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y',
+      '-itsoffset', '0.05', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30000/1001',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+      '-map', '0:v', '-map', '1:a', '-frames:v', '75', '-t', '3',
+      '-c:v', 'libx264', '-g', '250', '-pix_fmt', 'yuv420p', '-c:a', 'aac', src]); // prettier-ignore
+    const out = join(dir, 'offset');
+    await import('node:fs/promises').then((fs) => fs.mkdir(out));
+    const idx = await buildProxy(src, out);
+    expect(idx.fps).toEqual({ num: 30000, den: 1001 });
+    expect(idx.frame_count).toBe(75);
+    expect(idx.keyframes).toEqual([0, 30, 60]);
+    expect(idx.first_pts).toBeGreaterThan(0.03);
+  });
 });

@@ -12,8 +12,9 @@ const OUT = resolve(process.argv[2] ?? join(ROOT, '.data/ci/live'));
 const STREAMLAB = process.env.STREAMLAB_URL ?? 'http://127.0.0.1:8080';
 const PORT = Number(process.env.DAILIES_LIVE_PORT ?? 8091);
 const DR = `http://127.0.0.1:${PORT}`;
-const FRAME = 150; // 5 s into a 29.97 clip; with 01:00:00;00 DF start that is 01:00:05;00
-const EXPECT_TC = '01:00:05;00';
+const FRAME = 61; // 01:00:00;00 is frame 107892 at 29.97 DF; 61 frames later is 01:00:02;01
+const EXPECT_TC = '01:00:02;01';
+const FRAMES = 75;
 
 const skip = (why) => {
   console.log(`SKIP: ${why}`);
@@ -31,9 +32,12 @@ if (spawnSync('ffmpeg', ['-version']).status !== 0) skip('ffmpeg is not installe
 
 mkdirSync(OUT, { recursive: true });
 const clip = join(OUT, 'live-clip.mp4');
+// Audio too: streamlab's HLS starts audio before video, which is what broke forced-CFR proxies.
 const ff = spawnSync('ffmpeg', [
-  '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30000/1001:duration=10',
-  '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip,
+  '-y', '-loglevel', 'error',
+  '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30000/1001',
+  '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+  '-frames:v', String(FRAMES), '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', clip,
 ]);
 if (ff.status !== 0) throw new Error(`ffmpeg failed: ${ff.stderr}`);
 
@@ -68,7 +72,7 @@ api.stderr.on('data', (d) => (apiLog += d));
 async function dr(path, init = {}) {
   const res = await fetch(`${DR}${path}`, {
     ...init,
-    headers: { cookie, 'content-type': 'application/json', ...(init.headers ?? {}) },
+    headers: { cookie, ...(init.body ? { 'content-type': 'application/json' } : {}), ...(init.headers ?? {}) },
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path}: ${res.status} ${text}`);
@@ -107,6 +111,8 @@ try {
   }
   if (v.status !== 'ready') throw new Error(`version ended ${v.status}: ${v.error ?? 'timed out'}`);
   console.log(`ready: ${v.frame_count} frames at ${v.fps.num}/${v.fps.den}`);
+  if (v.fps.num !== 30000 || v.fps.den !== 1001) throw new Error('proxy lost 29.97');
+  if (v.frame_count !== FRAMES) throw new Error(`proxy has ${v.frame_count} frames, not ${FRAMES}`);
 
   const link = await dr(`/api/dr/projects/${project.id}/share-links`, {
     method: 'POST',
@@ -120,9 +126,14 @@ try {
   if (guest.status !== 201) throw new Error(`guest comment: ${guest.status} ${await guest.text()}`);
 
   const edl = await dr(`/api/dr/versions/${version.id}/export.edl`);
-  if (!edl.includes(EXPECT_TC)) throw new Error(`EDL lacks ${EXPECT_TC}:\n${edl}`);
+  if (!edl.includes(`${EXPECT_TC} 01:00:02;02 ${EXPECT_TC} 01:00:02;02`)) throw new Error(`EDL lacks ${EXPECT_TC}:\n${edl}`);
+  const csv = await dr(`/api/dr/versions/${version.id}/export.csv`);
+  if (!csv.includes(`,${FRAME},${EXPECT_TC},Live guest,Live check note,`)) throw new Error(`CSV lacks the note:\n${csv}`);
   const frames = await dr(`/media/${version.id}/frames.json`);
   if (frames.frame_count !== v.frame_count) throw new Error('frames.json disagrees with the version');
+  if (JSON.stringify(frames.keyframes) !== '[0,30,60]') throw new Error(`keyframes ${frames.keyframes}`);
+  const playlist = await dr(`/media/${version.id}/index.m3u8`);
+  if (!playlist.includes('#EXT-X-MAP')) throw new Error('playlist is not fMP4 HLS');
   console.log(`EDL marker at ${EXPECT_TC}: ok`);
 } finally {
   api.kill('SIGTERM');
