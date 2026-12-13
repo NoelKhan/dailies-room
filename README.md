@@ -13,8 +13,8 @@ note at frame 17982 of a 01:00:00;00 project is `01:10:00;00` in the player, the
 
 ## Quick start
 
-You need Node 22+, ffmpeg, and a running streamlab checkout next to this folder
-(`../streamlab`, see its README; it listens on :8080).
+You need Node 22+, ffmpeg, and a running [streamlab](https://github.com/NoelKhan/streamlab)
+(see its README; it listens on :8080, or set `STREAMLAB_URL`).
 
 ```bash
 make install
@@ -80,6 +80,12 @@ The live stage skips cleanly when streamlab or ffmpeg is missing. Reports land i
 - The player needs Media Source Extensions (hls.js); there is no native-HLS fallback.
 - No drawings, watermarks or FCPXML yet: see [ROADMAP.md](ROADMAP.md).
 
-## License
+## Contributing
 
-MIT, see [LICENSE](LICENSE).
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[code of conduct](CODE_OF_CONDUCT.md). [ROADMAP.md](ROADMAP.md) lists what is planned next.
+Pull requests are applied upstream in the Self-made monorepo, then synced back here.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
